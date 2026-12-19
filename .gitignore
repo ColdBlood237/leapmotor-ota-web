@@ -1,0 +1,13 @@
+# downloaded updates (update-info.json contains signed links)
+leapmotor-ota*/
+update-info.json
+manifest.json
+*.encrypt
+
+# certificates and keys
+*.crt
+*.key
+*.pem
+
+__pycache__/
+.venv/
