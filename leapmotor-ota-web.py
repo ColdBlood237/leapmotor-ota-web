@@ -128,6 +128,25 @@ def safe(text: object) -> str:
     return keep.strip("._") or "unknown"
 
 
+def private_tempdir(port: int) -> Path:
+    """Send every temporary file of this run to one folder, emptied at each start.
+
+    leapmotor-api keeps the certificate and private key of each logged-in account in
+    temporary files. They are removed on logout and Ctrl+C, but not when the app is
+    killed or its window is closed, so the next start removes what was left. Call this
+    only while holding the port: no other running copy can then be using the folder.
+    """
+    folder = Path(tempfile.gettempdir()) / f"leapmotor-ota-web-{port}"
+    try:
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(mode=0o700)
+    except OSError as exc:
+        die(f"cannot clean the temporary folder {folder}: {exc}")
+    tempfile.tempdir = str(folder)  # used by leapmotor-api too
+    return folder
+
+
 def open_folder(path: Path) -> None:
     if sys.platform == "win32":
         os.startfile(path)  # noqa: S606
@@ -493,6 +512,12 @@ class App:
 
 
 # --------------------------------------------------------------------------- HTTP
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows this option would let two copies listen on the same port.
+    allow_reuse_address = sys.platform != "win32"
 
 
 def make_handler(app: App, token: str, port: int, public_host: str | None):
@@ -878,10 +903,10 @@ def main() -> None:
         ts_exe = tailscale_exe()
         public_host = ts_json(ts_exe, "status").get("Self", {}).get("DNSName", "").rstrip(".") or None
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(app, token, args.port, public_host))
+        server = Server(("127.0.0.1", args.port), make_handler(app, token, args.port, public_host))
     except OSError as exc:
         die(f"cannot listen on 127.0.0.1:{args.port} ({exc}); try --port")
-    server.daemon_threads = True
+    tmp = private_tempdir(args.port)
 
     url = f"http://127.0.0.1:{args.port}/"
     if args.share:
@@ -900,8 +925,9 @@ def main() -> None:
         if ts_exe and args.share:
             funnel_off(ts_exe)
             print("Public link turned off.")
-        server.server_close()
         app.shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+        server.server_close()
 
 
 if __name__ == "__main__":

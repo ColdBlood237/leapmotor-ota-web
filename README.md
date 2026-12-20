@@ -54,6 +54,11 @@ enable it and waits.
 
 Press Ctrl+C to stop; this also turns the public link off.
 
+While someone is logged in, their account's certificate and private key are kept
+in a temporary folder. They are deleted on logout and on Ctrl+C. If the app is
+killed or its window is closed, they stay there until the app is next started on
+the same port.
+
 ## Output
 
 One folder per car, named `<model>_<installed>-to-<offered>_<last 4 of VIN>`:
